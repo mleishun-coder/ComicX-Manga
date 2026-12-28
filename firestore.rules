@@ -1,0 +1,614 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Security Primitives ----
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 200 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptNumber(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isOptBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isOptStringList(data, field, maxLen) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxLen &&
+        (data[field].size() == 0 || (data[field][0] is string && data[field][0].size() <= 200))
+      );
+    }
+
+    function isSafeUrl(url) {
+      return url is string && url.size() <= 500 && (
+        url.size() == 0 ||
+        url.matches('^https://.*') ||
+        url.matches('^/assets/.*') ||
+        url.matches('^/src/assets/.*')
+      );
+    }
+
+    function isBootstrappedOwner() {
+      return isVerified() && request.auth.token.email == 'mleishun@gmail.com';
+    }
+
+    function isOwnerAdmin() {
+      return isBootstrappedOwner() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/roles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'owner'
+      );
+    }
+
+    function isEditor() {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/roles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'editor';
+    }
+
+    function isStaff() {
+      return isOwnerAdmin() || isEditor();
+    }
+
+    function isUser(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'bio', 'favoriteUniverse', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == request.auth.uid && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        (!( 'photoURL' in data) || isSafeUrl(data.photoURL)) &&
+        isOptString(data, 'bio', 400) &&
+        isOptString(data, 'favoriteUniverse', 60) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'spoilerFilter', 'digestEnabled', 'updatedAt']) &&
+        data.uid is string && data.uid == request.auth.uid && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        isOptBool(data, 'spoilerFilter') &&
+        isOptBool(data, 'digestEnabled') &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoleAssignment(data) {
+      return data.keys().hasAll(['uid', 'role', 'assignedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'role', 'label', 'assignedBy', 'createdAt', 'updatedAt']) &&
+        data.uid is string && isValidId(data.uid) &&
+        data.role in ['owner', 'editor'] &&
+        isOptString(data, 'label', 80) &&
+        data.assignedBy is string && data.assignedBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContent(data) {
+      return data.keys().hasAll(['id', 'title', 'slug', 'contentType', 'universe', 'shortDescription', 'publicationStatus', 'authorId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'slug', 'contentType', 'category', 'universe', 'genre',
+          'coverImage', 'bannerImage', 'shortDescription', 'detailedDescription',
+          'releaseInfo', 'releaseYear', 'creator', 'tags', 'relatedCharacterIds',
+          'relatedStoryIds', 'seriesStatus', 'publicationStatus', 'featuredRank',
+          'viewsCount', 'authorId', 'isSample', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 160 && data.slug.matches('^[a-z0-9\\-]+$') &&
+        data.contentType in ['comic', 'manga', 'manhwa', 'anime', 'movie'] &&
+        isOptString(data, 'category', 60) &&
+        data.universe is string && data.universe.size() >= 1 && data.universe.size() <= 80 &&
+        isOptString(data, 'genre', 80) &&
+        (!('coverImage' in data) || isSafeUrl(data.coverImage)) &&
+        (!('bannerImage' in data) || isSafeUrl(data.bannerImage)) &&
+        data.shortDescription is string && data.shortDescription.size() >= 1 && data.shortDescription.size() <= 400 &&
+        isOptString(data, 'detailedDescription', 4000) &&
+        isOptString(data, 'releaseInfo', 120) &&
+        isOptNumber(data, 'releaseYear', 1900, 2100) &&
+        isOptString(data, 'creator', 160) &&
+        isOptStringList(data, 'tags', 10) &&
+        isOptStringList(data, 'relatedCharacterIds', 20) &&
+        isOptStringList(data, 'relatedStoryIds', 20) &&
+        (!('seriesStatus' in data) || data.seriesStatus in ['ongoing', 'completed', 'upcoming', 'limited']) &&
+        data.publicationStatus in ['draft', 'pending', 'published', 'archived'] &&
+        isOptNumber(data, 'featuredRank', 0, 1000) &&
+        isOptNumber(data, 'viewsCount', 0, 100000000) &&
+        data.authorId is string && isValidId(data.authorId) &&
+        isOptBool(data, 'isSample') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChapter(data) {
+      return data.keys().hasAll(['id', 'contentId', 'number', 'title', 'chapterType', 'quickSummary', 'publicationStatus', 'authorId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'contentId', 'number', 'volume', 'partNumber', 'partTitle', 'characterId',
+          'storyCategory', 'comicReferences', 'publicationYear', 'universe', 'continuity',
+          'title', 'slug', 'chapterType', 'readingTimeMinutes', 'shortIntro', 'quickSummary',
+          'detailedBody', 'coverImage', 'coverImageAlt', 'coverImageWidth', 'coverImageHeight',
+          'coverImageFit', 'imagePlaceholderLabel', 'highlights', 'importantEvents',
+          'charactersAppearing', 'revelations', 'endingSummary', 'nextChapterConnection',
+          'nextPartTitle', 'relatedCharacterIds', 'relatedArcIds', 'publicationStatus',
+          'authorId', 'likesCount', 'isSample', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.contentId) &&
+        data.number is number && data.number >= 0 && data.number <= 50000 &&
+        isOptString(data, 'volume', 60) &&
+        isOptNumber(data, 'partNumber', 1, 500) &&
+        isOptString(data, 'partTitle', 160) &&
+        isOptString(data, 'characterId', 128) &&
+        isOptString(data, 'storyCategory', 80) &&
+        isOptStringList(data, 'comicReferences', 12) &&
+        isOptString(data, 'publicationYear', 80) &&
+        isOptString(data, 'universe', 80) &&
+        isOptString(data, 'continuity', 160) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        isOptString(data, 'slug', 160) &&
+        data.chapterType in ['issue', 'chapter', 'episode', 'act'] &&
+        isOptNumber(data, 'readingTimeMinutes', 1, 180) &&
+        isOptString(data, 'shortIntro', 800) &&
+        data.quickSummary is string && data.quickSummary.size() >= 1 && data.quickSummary.size() <= 1600 &&
+        isOptString(data, 'detailedBody', 12000) &&
+        (!('coverImage' in data) || isSafeUrl(data.coverImage)) &&
+        isOptString(data, 'coverImageAlt', 300) &&
+        isOptNumber(data, 'coverImageWidth', 1, 10000) &&
+        isOptNumber(data, 'coverImageHeight', 1, 10000) &&
+        (!('coverImageFit' in data) || data.coverImageFit in ['cover', 'contain']) &&
+        isOptString(data, 'imagePlaceholderLabel', 160) &&
+        isOptStringList(data, 'highlights', 12) &&
+        isOptStringList(data, 'importantEvents', 15) &&
+        isOptStringList(data, 'charactersAppearing', 20) &&
+        isOptStringList(data, 'revelations', 12) &&
+        isOptString(data, 'endingSummary', 1600) &&
+        isOptString(data, 'nextChapterConnection', 1000) &&
+        isOptString(data, 'nextPartTitle', 160) &&
+        isOptStringList(data, 'relatedCharacterIds', 20) &&
+        isOptStringList(data, 'relatedArcIds', 12) &&
+        data.publicationStatus in ['draft', 'pending', 'published', 'archived'] &&
+        data.authorId is string && isValidId(data.authorId) &&
+        isOptNumber(data, 'likesCount', 0, 100000000) &&
+        isOptBool(data, 'isSample') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCharacter(data) {
+      return data.keys().hasAll(['id', 'name', 'slug', 'universe', 'originStory', 'publicationStatus', 'authorId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'slug', 'aliases', 'universe', 'species', 'firstAppearance',
+          'portraitImage', 'bannerImage', 'originStory', 'biography', 'personality',
+          'powers', 'weaknesses', 'enemies', 'allies', 'teams', 'importantEvents',
+          'relationships', 'relatedContentIds', 'roleLabel', 'publicationStatus',
+          'authorId', 'isSample', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 120 &&
+        isOptStringList(data, 'aliases', 10) &&
+        data.universe is string && data.universe.size() >= 1 && data.universe.size() <= 80 &&
+        isOptString(data, 'species', 80) &&
+        isOptString(data, 'firstAppearance', 160) &&
+        (!('portraitImage' in data) || isSafeUrl(data.portraitImage)) &&
+        (!('bannerImage' in data) || isSafeUrl(data.bannerImage)) &&
+        data.originStory is string && data.originStory.size() >= 1 && data.originStory.size() <= 3000 &&
+        isOptString(data, 'biography', 4000) &&
+        isOptString(data, 'personality', 1500) &&
+        isOptStringList(data, 'powers', 15) &&
+        isOptStringList(data, 'weaknesses', 10) &&
+        isOptStringList(data, 'enemies', 12) &&
+        isOptStringList(data, 'allies', 12) &&
+        isOptStringList(data, 'teams', 8) &&
+        isOptStringList(data, 'importantEvents', 12) &&
+        (!('relationships' in data) || (data.relationships is list && data.relationships.size() <= 12)) &&
+        isOptStringList(data, 'relatedContentIds', 20) &&
+        isOptString(data, 'roleLabel', 60) &&
+        data.publicationStatus in ['draft', 'pending', 'published', 'archived'] &&
+        data.authorId is string && isValidId(data.authorId) &&
+        isOptBool(data, 'isSample') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStoryArc(data) {
+      return data.keys().hasAll(['id', 'title', 'slug', 'universe', 'description', 'publicationStatus', 'authorId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'slug', 'universe', 'category', 'coverImage', 'description',
+          'beginningSummary', 'endingSummary', 'importantCharacterIds', 'orderMode',
+          'timelineItems', 'publicationStatus', 'authorId', 'isSample', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 160 &&
+        data.universe is string && data.universe.size() >= 1 && data.universe.size() <= 80 &&
+        isOptString(data, 'category', 60) &&
+        (!('coverImage' in data) || isSafeUrl(data.coverImage)) &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 2000 &&
+        isOptString(data, 'beginningSummary', 1600) &&
+        isOptString(data, 'endingSummary', 1600) &&
+        isOptStringList(data, 'importantCharacterIds', 20) &&
+        (!('orderMode' in data) || data.orderMode in ['chronological', 'publication', 'recommended']) &&
+        (!('timelineItems' in data) || (data.timelineItems is list && data.timelineItems.size() <= 20)) &&
+        data.publicationStatus in ['draft', 'pending', 'published', 'archived'] &&
+        data.authorId is string && isValidId(data.authorId) &&
+        isOptBool(data, 'isSample') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBookmark(data) {
+      return data.keys().hasAll(['id', 'userId', 'targetType', 'targetId', 'targetTitle', 'listKind', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'targetType', 'targetId', 'targetTitle', 'targetImage',
+          'listKind', 'progressPercent', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.targetType in ['content', 'chapter', 'character', 'storyArc'] &&
+        isValidId(data.targetId) &&
+        data.targetTitle is string && data.targetTitle.size() >= 1 && data.targetTitle.size() <= 160 &&
+        (!('targetImage' in data) || isSafeUrl(data.targetImage)) &&
+        data.listKind in ['bookmark', 'reading_list', 'favourite', 'completed', 'history'] &&
+        isOptNumber(data, 'progressPercent', 0, 100) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLike(data) {
+      return data.keys().hasAll(['id', 'userId', 'chapterId', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'chapterId', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.userId is string && data.userId == request.auth.uid &&
+        isValidId(data.chapterId) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['id', 'targetType', 'targetId', 'userId', 'authorName', 'body', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'targetType', 'targetId', 'userId', 'authorName', 'body', 'status', 'reportCount', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.targetType in ['content', 'chapter', 'character', 'storyArc'] &&
+        isValidId(data.targetId) &&
+        data.userId is string && isValidId(data.userId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 1500 &&
+        data.status in ['visible', 'flagged', 'hidden'] &&
+        isOptNumber(data, 'reportCount', 0, 100000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMedia(data) {
+      return data.keys().hasAll(['id', 'title', 'url', 'category', 'uploadedBy', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'title', 'url', 'category', 'credit', 'sourceNote', 'uploadedBy', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        isSafeUrl(data.url) && data.url.size() >= 1 &&
+        data.category in ['cover', 'banner', 'portrait', 'editorial'] &&
+        isOptString(data, 'credit', 160) &&
+        isOptString(data, 'sourceNote', 240) &&
+        data.uploadedBy is string && data.uploadedBy == request.auth.uid &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['siteName', 'tagline', 'allowComments', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['siteName', 'tagline', 'logoUrl', 'heroContentId', 'heroCharacterId', 'allowComments', 'updatedBy', 'updatedAt']) &&
+        data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 80 &&
+        data.tagline is string && data.tagline.size() >= 1 && data.tagline.size() <= 160 &&
+        (!('logoUrl' in data) || isSafeUrl(data.logoUrl)) &&
+        isOptString(data, 'heroContentId', 128) &&
+        isOptString(data, 'heroCharacterId', 128) &&
+        data.allowComments is bool &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---- Users (Public-safe profile) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isUser(userId) || isOwnerAdmin());
+      allow list: if isOwnerAdmin();
+      allow create: if isVerified() && isValidId(userId) && isUser(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming()) && (
+        (isUser(userId) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'bio', 'favoriteUniverse', 'updatedAt'])) ||
+        isOwnerAdmin()
+      );
+      allow delete: if isValidId(userId) && isOwnerAdmin();
+
+      // Isolated PII subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isUser(userId) || isOwnerAdmin());
+        allow list: if false;
+        allow create: if isVerified() && isValidId(userId) && isValidId(docId) && isUser(userId) &&
+          incoming().uid == request.auth.uid &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && isValidId(docId) && isUser(userId) &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'spoilerFilter', 'digestEnabled', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && isOwnerAdmin();
+      }
+    }
+
+    // ---- Roles (RBAC) ----
+    match /roles/{userId} {
+      allow get: if isValidId(userId) && (isUser(userId) || isOwnerAdmin());
+      allow list: if isOwnerAdmin();
+      allow create: if isOwnerAdmin() && isValidId(userId) &&
+        isValidRoleAssignment(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerAdmin() && isValidId(userId) &&
+        isValidRoleAssignment(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['role', 'label', 'assignedBy', 'updatedAt']);
+      allow delete: if isOwnerAdmin() && isValidId(userId);
+    }
+
+    // ---- Universal Content Catalog ----
+    match /content/{contentId} {
+      allow get: if isValidId(contentId) && (existing().publicationStatus == 'published' || isStaff());
+      allow list: if existing().publicationStatus == 'published' || isStaff();
+      allow create: if isVerified() && isValidId(contentId) && isValidContent(incoming()) &&
+        incoming().id == contentId &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isOwnerAdmin() || (isEditor() && incoming().publicationStatus in ['draft', 'pending']));
+      allow update: if isVerified() && isValidId(contentId) && isValidContent(incoming()) && (
+        (isOwnerAdmin() &&
+          incoming().id == existing().id &&
+          incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time) ||
+        (isEditor() &&
+          incoming().id == existing().id &&
+          incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().publicationStatus in ['draft', 'pending'] &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'slug', 'contentType', 'category', 'universe', 'genre',
+            'coverImage', 'bannerImage', 'shortDescription', 'detailedDescription',
+            'releaseInfo', 'releaseYear', 'creator', 'tags', 'relatedCharacterIds',
+            'relatedStoryIds', 'seriesStatus', 'publicationStatus', 'updatedAt'
+          ]))
+      );
+      allow delete: if isOwnerAdmin() && isValidId(contentId);
+    }
+
+    // ---- Chapters & Summaries ----
+    match /chapters/{chapterId} {
+      allow get: if isValidId(chapterId) && (existing().publicationStatus == 'published' || isStaff());
+      allow list: if existing().publicationStatus == 'published' || isStaff();
+      allow create: if isVerified() && isValidId(chapterId) && isValidChapter(incoming()) &&
+        incoming().id == chapterId &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isOwnerAdmin() || (isEditor() && incoming().publicationStatus in ['draft', 'pending']));
+      allow update: if isVerified() && isValidId(chapterId) && isValidChapter(incoming()) && (
+        (isOwnerAdmin() &&
+          incoming().id == existing().id &&
+          incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time) ||
+        (isEditor() &&
+          incoming().id == existing().id &&
+          incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().publicationStatus in ['draft', 'pending'] &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'contentId', 'number', 'volume', 'partNumber', 'partTitle', 'characterId',
+            'storyCategory', 'comicReferences', 'publicationYear', 'universe', 'continuity',
+            'title', 'slug', 'chapterType', 'readingTimeMinutes', 'shortIntro', 'quickSummary',
+            'detailedBody', 'coverImage', 'coverImageAlt', 'coverImageWidth', 'coverImageHeight',
+            'coverImageFit', 'imagePlaceholderLabel', 'highlights', 'importantEvents',
+            'charactersAppearing', 'revelations', 'endingSummary', 'nextChapterConnection',
+            'nextPartTitle', 'relatedCharacterIds', 'relatedArcIds', 'publicationStatus',
+            'updatedAt'
+          ]))
+      );
+      allow delete: if isOwnerAdmin() && isValidId(chapterId);
+    }
+
+    // ---- Characters Encyclopedia ----
+    match /characters/{characterId} {
+      allow get: if isValidId(characterId) && (existing().publicationStatus == 'published' || isStaff());
+      allow list: if existing().publicationStatus == 'published' || isStaff();
+      allow create: if isVerified() && isValidId(characterId) && isValidCharacter(incoming()) &&
+        incoming().id == characterId &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isOwnerAdmin() || (isEditor() && incoming().publicationStatus in ['draft', 'pending']));
+      allow update: if isVerified() && isValidId(characterId) && isValidCharacter(incoming()) && (
+        (isOwnerAdmin() &&
+          incoming().id == existing().id &&
+          incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time) ||
+        (isEditor() &&
+          incoming().id == existing().id &&
+          incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().publicationStatus in ['draft', 'pending'] &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'slug', 'aliases', 'universe', 'species', 'firstAppearance',
+            'portraitImage', 'bannerImage', 'originStory', 'biography', 'personality',
+            'powers', 'weaknesses', 'enemies', 'allies', 'teams', 'importantEvents',
+            'relationships', 'relatedContentIds', 'roleLabel', 'publicationStatus', 'updatedAt'
+          ]))
+      );
+      allow delete: if isOwnerAdmin() && isValidId(characterId);
+    }
+
+    // ---- Story Arcs & Timelines ----
+    match /storyArcs/{arcId} {
+      allow get: if isValidId(arcId) && (existing().publicationStatus == 'published' || isStaff());
+      allow list: if existing().publicationStatus == 'published' || isStaff();
+      allow create: if isVerified() && isValidId(arcId) && isValidStoryArc(incoming()) &&
+        incoming().id == arcId &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isOwnerAdmin() || (isEditor() && incoming().publicationStatus in ['draft', 'pending']));
+      allow update: if isVerified() && isValidId(arcId) && isValidStoryArc(incoming()) && (
+        (isOwnerAdmin() &&
+          incoming().id == existing().id &&
+          incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time) ||
+        (isEditor() &&
+          incoming().id == existing().id &&
+          incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().publicationStatus in ['draft', 'pending'] &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'slug', 'universe', 'category', 'coverImage', 'description',
+            'beginningSummary', 'endingSummary', 'importantCharacterIds', 'orderMode',
+            'timelineItems', 'publicationStatus', 'updatedAt'
+          ]))
+      );
+      allow delete: if isOwnerAdmin() && isValidId(arcId);
+    }
+
+    // ---- Bookmarks, Reading Lists, Favourites & Progress ----
+    match /bookmarks/{bookmarkId} {
+      allow get: if isValidId(bookmarkId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isVerified() && isValidId(bookmarkId) && isValidBookmark(incoming()) &&
+        incoming().id == bookmarkId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(bookmarkId) && isValidBookmark(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['listKind', 'progressPercent', 'targetTitle', 'targetImage', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(bookmarkId) && existing().userId == request.auth.uid;
+    }
+
+    // ---- Likes ----
+    match /likes/{likeId} {
+      allow get: if isValidId(likeId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isVerified() && isValidId(likeId) && isValidLike(incoming()) &&
+        incoming().id == likeId &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(likeId) && existing().userId == request.auth.uid;
+    }
+
+    // ---- Comments & Moderation ----
+    match /comments/{commentId} {
+      allow get: if isValidId(commentId) && (existing().status == 'visible' || isStaff() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if existing().status == 'visible' || isStaff();
+      allow create: if isVerified() && isValidId(commentId) && isValidComment(incoming()) &&
+        incoming().id == commentId &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'visible' &&
+        (!('reportCount' in incoming()) || incoming().reportCount == 0) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(commentId) && isValidComment(incoming()) && (
+        (isOwnerAdmin() &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reportCount', 'body', 'updatedAt'])) ||
+        (existing().userId == request.auth.uid &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['body', 'updatedAt'])) ||
+        (incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().status == 'flagged' &&
+          incoming().reportCount == (('reportCount' in existing()) ? existing().reportCount + 1 : 1) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reportCount', 'updatedAt']))
+      );
+      allow delete: if isVerified() && isValidId(commentId) && (isOwnerAdmin() || existing().userId == request.auth.uid);
+    }
+
+    // ---- Media Library ----
+    match /media/{mediaId} {
+      allow get: if isValidId(mediaId);
+      allow list: if true;
+      allow create: if isStaff() && isValidId(mediaId) && isValidMedia(incoming()) &&
+        incoming().id == mediaId &&
+        incoming().createdAt == request.time;
+      allow update: if isOwnerAdmin() && isValidId(mediaId) && isValidMedia(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'url', 'category', 'credit', 'sourceNote']);
+      allow delete: if isOwnerAdmin() && isValidId(mediaId);
+    }
+
+    // ---- Website Settings ----
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create: if isOwnerAdmin() && isValidId(settingId) && isValidSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerAdmin() && isValidId(settingId) && isValidSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['siteName', 'tagline', 'logoUrl', 'heroContentId', 'heroCharacterId', 'allowComments', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}

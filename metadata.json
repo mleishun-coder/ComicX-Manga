@@ -1,0 +1,6 @@
+{
+  "name": "ComicX-Manga",
+  "description": "Beyond the Pages. Into the Story. An entertainment knowledge platform for comics, manga, manhwa, anime, movies, fictional characters, story arcs, and chapter summaries.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,255 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public-safe user profile without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "bio": { "type": "string", "maxLength": 400 },
+        "favoriteUniverse": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII record readable only by the owning user or platform owner.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "spoilerFilter": { "type": "boolean" },
+        "digestEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "RoleAssignment": {
+      "title": "RoleAssignment",
+      "description": "Administrative role grant for Owner or Editor.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["owner", "editor"] },
+        "label": { "type": "string", "maxLength": 80 },
+        "assignedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "assignedBy", "createdAt", "updatedAt"]
+    },
+    "ContentItem": {
+      "title": "ContentItem",
+      "description": "Universal entertainment catalog item across comics, manga, manhwa, anime, and movies.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "slug": { "type": "string", "maxLength": 160, "pattern": "^[a-z0-9\\-]+$" },
+        "contentType": { "type": "string", "enum": ["comic", "manga", "manhwa", "anime", "movie"] },
+        "category": { "type": "string", "maxLength": 60 },
+        "universe": { "type": "string", "maxLength": 80 },
+        "genre": { "type": "string", "maxLength": 80 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "bannerImage": { "type": "string", "maxLength": 500 },
+        "shortDescription": { "type": "string", "maxLength": 400 },
+        "detailedDescription": { "type": "string", "maxLength": 4000 },
+        "releaseInfo": { "type": "string", "maxLength": 120 },
+        "releaseYear": { "type": "number" },
+        "creator": { "type": "string", "maxLength": 160 },
+        "seriesStatus": { "type": "string", "enum": ["ongoing", "completed", "upcoming", "limited"] },
+        "publicationStatus": { "type": "string", "enum": ["draft", "pending", "published", "archived"] },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "slug", "contentType", "universe", "shortDescription", "publicationStatus", "authorId", "createdAt", "updatedAt"]
+    },
+    "ChapterSummary": {
+      "title": "ChapterSummary",
+      "description": "Quick and detailed summary for an issue, chapter, episode, or act.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contentId": { "type": "string", "maxLength": 128 },
+        "number": { "type": "number" },
+        "volume": { "type": "string", "maxLength": 60 },
+        "partNumber": { "type": "number" },
+        "partTitle": { "type": "string", "maxLength": 160 },
+        "characterId": { "type": "string", "maxLength": 128 },
+        "storyCategory": { "type": "string", "maxLength": 80 },
+        "publicationYear": { "type": "string", "maxLength": 80 },
+        "universe": { "type": "string", "maxLength": 80 },
+        "continuity": { "type": "string", "maxLength": 160 },
+        "title": { "type": "string", "maxLength": 160 },
+        "slug": { "type": "string", "maxLength": 160 },
+        "chapterType": { "type": "string", "enum": ["issue", "chapter", "episode", "act"] },
+        "readingTimeMinutes": { "type": "number" },
+        "shortIntro": { "type": "string", "maxLength": 800 },
+        "quickSummary": { "type": "string", "maxLength": 1600 },
+        "detailedBody": { "type": "string", "maxLength": 12000 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "coverImageAlt": { "type": "string", "maxLength": 300 },
+        "coverImageWidth": { "type": "number" },
+        "coverImageHeight": { "type": "number" },
+        "coverImageFit": { "type": "string", "enum": ["cover", "contain"] },
+        "imagePlaceholderLabel": { "type": "string", "maxLength": 160 },
+        "endingSummary": { "type": "string", "maxLength": 1600 },
+        "nextChapterConnection": { "type": "string", "maxLength": 1000 },
+        "nextPartTitle": { "type": "string", "maxLength": 160 },
+        "publicationStatus": { "type": "string", "enum": ["draft", "pending", "published", "archived"] },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "likesCount": { "type": "number" },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "contentId", "number", "title", "chapterType", "quickSummary", "publicationStatus", "authorId", "createdAt", "updatedAt"]
+    },
+    "CharacterProfile": {
+      "title": "CharacterProfile",
+      "description": "Encyclopedia profile for a fictional character across formats.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "slug": { "type": "string", "maxLength": 120 },
+        "universe": { "type": "string", "maxLength": 80 },
+        "species": { "type": "string", "maxLength": 80 },
+        "firstAppearance": { "type": "string", "maxLength": 160 },
+        "portraitImage": { "type": "string", "maxLength": 500 },
+        "bannerImage": { "type": "string", "maxLength": 500 },
+        "originStory": { "type": "string", "maxLength": 3000 },
+        "biography": { "type": "string", "maxLength": 4000 },
+        "personality": { "type": "string", "maxLength": 1500 },
+        "publicationStatus": { "type": "string", "enum": ["draft", "pending", "published", "archived"] },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "slug", "universe", "originStory", "publicationStatus", "authorId", "createdAt", "updatedAt"]
+    },
+    "StoryArc": {
+      "title": "StoryArc",
+      "description": "Story arc and timeline guide across publication, chronological, and recommended order.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "slug": { "type": "string", "maxLength": 160 },
+        "universe": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 60 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "beginningSummary": { "type": "string", "maxLength": 1600 },
+        "endingSummary": { "type": "string", "maxLength": 1600 },
+        "publicationStatus": { "type": "string", "enum": ["draft", "pending", "published", "archived"] },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "slug", "universe", "description", "publicationStatus", "authorId", "createdAt", "updatedAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "User bookmark, reading list item, favourite character, or chapter progress record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 200, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "targetType": { "type": "string", "enum": ["content", "chapter", "character", "storyArc"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetTitle": { "type": "string", "maxLength": 160 },
+        "targetImage": { "type": "string", "maxLength": 500 },
+        "listKind": { "type": "string", "enum": ["bookmark", "reading_list", "favourite", "completed", "history"] },
+        "progressPercent": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "targetType", "targetId", "targetTitle", "listKind", "createdAt", "updatedAt"]
+    },
+    "LikeRecord": {
+      "title": "LikeRecord",
+      "description": "User like on a chapter summary.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 200, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "chapterId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "chapterId", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Moderated user comment on content, chapters, characters, or story arcs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["content", "chapter", "character", "storyArc"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "body": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["visible", "flagged", "hidden"] },
+        "reportCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "targetType", "targetId", "userId", "authorName", "body", "status", "createdAt", "updatedAt"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Authorized media asset metadata entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "url": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "enum": ["cover", "banner", "portrait", "editorial"] },
+        "credit": { "type": "string", "maxLength": 160 },
+        "sourceNote": { "type": "string", "maxLength": 240 },
+        "uploadedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "url", "category", "uploadedBy", "createdAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global platform configuration controlled by owner.",
+      "type": "object",
+      "properties": {
+        "siteName": { "type": "string", "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 160 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "heroContentId": { "type": "string", "maxLength": 128 },
+        "heroCharacterId": { "type": "string", "maxLength": 128 },
+        "allowComments": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siteName", "tagline", "allowComments", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "UserProfile", "description": "Public user profiles without PII." },
+    "/users/{userId}/private/{docId}": { "schema": "UserPrivateInfo", "description": "Isolated private email and preferences." },
+    "/roles/{userId}": { "schema": "RoleAssignment", "description": "Owner and Editor RBAC assignments." },
+    "/content/{contentId}": { "schema": "ContentItem", "description": "Comics, manga, manhwa, anime, and movie entries." },
+    "/chapters/{chapterId}": { "schema": "ChapterSummary", "description": "Issue, chapter, episode summaries." },
+    "/characters/{characterId}": { "schema": "CharacterProfile", "description": "Character encyclopedia profiles." },
+    "/storyArcs/{arcId}": { "schema": "StoryArc", "description": "Story arcs and reading timelines." },
+    "/bookmarks/{bookmarkId}": { "schema": "Bookmark", "description": "User bookmarks, reading lists, favourites, history, completed progress." },
+    "/likes/{likeId}": { "schema": "LikeRecord", "description": "User likes on chapter summaries." },
+    "/comments/{commentId}": { "schema": "Comment", "description": "Moderated comments on platform entries." },
+    "/media/{mediaId}": { "schema": "MediaAsset", "description": "Authorized media library entries." },
+    "/settings/{settingId}": { "schema": "SiteSettings", "description": "Platform configuration managed by Owner." }
+  }
+}
